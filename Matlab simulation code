@@ -1,0 +1,277 @@
+clc;
+clear;
+close all;
+
+%% 1. INPUT PARAMETERS
+
+% Pressures (bar, absolute)
+P1 = 1;                 % Compressor inlet pressure
+P2 = sqrt(8);           % Intermediate pressure
+P4 = 8;                 % Final delivery pressure
+
+% Temperatures (Kelvin)
+T1 = 300;               % First compressor inlet temperature
+T3 = 310;               % Intercooler outlet temperature
+
+% Properties of air
+Cp = 1.005;             % kJ/kg K
+gamma = 1.4;            % Specific heat ratio
+
+% Compressor isentropic efficiency
+eta = 0.80;
+
+% Specific heat exponent
+a = (gamma-1)/gamma;
+
+%% 2. PRESSURE DROP RANGE
+
+% Pressure drop from 0% to 10%
+PD = 0:1:10;
+
+% Calculate pressure after intercooler
+P3 = P2 .* (1-PD/100);
+
+%% 3. CALCULATE COMPRESSOR WORK
+
+% First stage compressor work
+W1 = (Cp*T1/eta) * ((P2/P1)^a - 1);
+
+% Second stage compressor work
+W2 = (Cp*T3/eta) .* ((P4./P3).^a - 1);
+
+% Total compressor work
+Wtotal = W1 + W2;
+
+%% 4. DISPLAY MAIN RESULTS
+
+Results = table(PD', P3', ...
+    W1*ones(length(PD),1), ...
+    W2', Wtotal', ...
+    'VariableNames', ...
+    {'PressureDrop_Percent', ...
+     'IntercoolerOutletPressure_bar', ...
+     'FirstStageWork_kJ_kg', ...
+     'SecondStageWork_kJ_kg', ...
+     'TotalWork_kJ_kg'});
+
+disp(' ');
+disp('========== MAIN SIMULATION RESULTS ==========');
+disp(Results);
+
+% Save results
+writetable(Results,'Main_Results.csv');
+
+%% 5. GRAPH 1: PRESSURE DROP VS TOTAL WORK
+
+figure(1);
+
+plot(PD,Wtotal,'-o','LineWidth',2, ...
+    'MarkerSize',7);
+
+xlabel('Intercooler Pressure Drop (%)');
+ylabel('Total Compressor Work (kJ/kg)');
+
+title('Pressure Drop vs Total Compressor Work');
+
+grid on;
+saveas(gcf,'Graph1_Total_Work.png');
+
+%% 6. GRAPH 2: PRESSURE DROP VS SECOND STAGE WORK
+
+figure(2);
+
+plot(PD,W2,'-s','LineWidth',2, ...
+    'MarkerSize',7);
+
+xlabel('Intercooler Pressure Drop (%)');
+ylabel('Second Stage Work (kJ/kg)');
+
+title('Pressure Drop vs Second Stage Compressor Work');
+
+grid on;
+saveas(gcf,'Graph2_Second_Stage_Work.png');
+
+%% 7. GRAPH 3: PRESSURE DROP VS OUTLET PRESSURE
+
+figure(3);
+
+plot(PD,P3,'-d','LineWidth',2, ...
+    'MarkerSize',7);
+
+xlabel('Intercooler Pressure Drop (%)');
+ylabel('Intercooler Outlet Pressure (bar)');
+
+title('Pressure Drop vs Intercooler Outlet Pressure');
+
+grid on;
+saveas(gcf,'Graph3_Outlet_Pressure.png');
+
+%% 8. GRAPH 4: EFFECT OF INTERCOOLER TEMPERATURE
+
+% Different intercooler outlet temperatures
+Temp = [290 300 310 320 330];
+
+figure(4);
+hold on;
+
+TemperatureResults = zeros(length(PD),length(Temp));
+
+for i = 1:length(Temp)
+
+    % Calculate second stage work at each temperature
+    W2_temp = (Cp*Temp(i)/eta) .* ...
+        ((P4./P3).^a - 1);
+
+    % Calculate total work
+    W_total_temp = W1 + W2_temp;
+
+    TemperatureResults(:,i) = W_total_temp';
+
+    % Plot each temperature curve
+    plot(PD,W_total_temp,'-o','LineWidth',1.5);
+
+end
+
+xlabel('Intercooler Pressure Drop (%)');
+ylabel('Total Compressor Work (kJ/kg)');
+
+title('Effect of Intercooler Temperature on Compressor Work');
+
+legend('290 K','300 K','310 K','320 K','330 K', ...
+    'Location','northwest');
+
+grid on;
+hold off;
+
+saveas(gcf,'Graph4_Temperature_Effect.png');
+
+%% 9. GRAPH 5: EFFECT OF INTERMEDIATE PRESSURE
+
+% Range of intermediate pressures
+P2_range = 1.2:0.01:7.5;
+
+% Selected pressure drops
+Selected_PD = [0 5 10];
+
+figure(5);
+hold on;
+
+OptimumPressure = zeros(length(Selected_PD),1);
+MinimumWork = zeros(length(Selected_PD),1);
+
+for i = 1:length(Selected_PD)
+
+    % Calculate intercooler outlet pressure
+    P3_range = P2_range .* ...
+        (1-Selected_PD(i)/100);
+
+    % First stage work
+    W1_range = (Cp*T1/eta) .* ...
+        ((P2_range./P1).^a - 1);
+
+    % Second stage work
+    W2_range = (Cp*T3/eta) .* ...
+        ((P4./P3_range).^a - 1);
+
+    % Total work
+    W_range = W1_range + W2_range;
+
+    % Find minimum work
+    [MinimumWork(i),index] = min(W_range);
+
+    % Corresponding optimum intermediate pressure
+    OptimumPressure(i) = P2_range(index);
+
+    % Plot total work
+    plot(P2_range,W_range,'LineWidth',2);
+
+    % Mark minimum point
+    plot(OptimumPressure(i),MinimumWork(i), ...
+        'ko','MarkerFaceColor','k');
+
+end
+
+xlabel('Intermediate Pressure (bar)');
+ylabel('Total Compressor Work (kJ/kg)');
+
+title('Effect of Intermediate Pressure on Total Work');
+
+legend('0% Pressure Drop','5% Pressure Drop', ...
+    '10% Pressure Drop','Location','best');
+
+grid on;
+hold off;
+
+saveas(gcf,'Graph5_Intermediate_Pressure.png');
+
+%% 10. GRAPH 6: OPTIMUM INTERMEDIATE PRESSURE
+
+% Calculate optimum pressure for every pressure drop
+Optimum_PD = zeros(length(PD),1);
+Optimum_Work = zeros(length(PD),1);
+
+for i = 1:length(PD)
+
+    P3_range = P2_range .* (1-PD(i)/100);
+
+    W1_range = (Cp*T1/eta) .* ...
+        ((P2_range./P1).^a - 1);
+
+    W2_range = (Cp*T3/eta) .* ...
+        ((P4./P3_range).^a - 1);
+
+    W_range = W1_range + W2_range;
+
+    [Optimum_Work(i),index] = min(W_range);
+
+    Optimum_PD(i) = P2_range(index);
+
+end
+
+figure(6);
+
+plot(PD,Optimum_PD,'-^','LineWidth',2, ...
+    'MarkerSize',7);
+
+xlabel('Intercooler Pressure Drop (%)');
+ylabel('Optimum Intermediate Pressure (bar)');
+
+title('Pressure Drop vs Optimum Intermediate Pressure');
+
+grid on;
+saveas(gcf,'Graph6_Optimum_Pressure.png');
+
+%% 11. DISPLAY OPTIMIZATION RESULTS
+
+OptimizationResults = table(PD',Optimum_PD,Optimum_Work, ...
+    'VariableNames', ...
+    {'PressureDrop_Percent', ...
+     'OptimumIntermediatePressure_bar', ...
+     'MinimumWork_kJ_kg'});
+
+disp(' ');
+disp('========== OPTIMIZATION RESULTS ==========');
+disp(OptimizationResults);
+
+writetable(OptimizationResults,'Optimization_Results.csv');
+
+%% 12. DISPLAY FINAL COMPARISON
+
+% Percentage increase compared with zero pressure drop
+WorkIncrease = ((Wtotal-Wtotal(1))/Wtotal(1))*100;
+
+ComparisonResults = table(PD',Wtotal',WorkIncrease', ...
+    'VariableNames', ...
+    {'PressureDrop_Percent', ...
+     'TotalWork_kJ_kg', ...
+     'WorkIncrease_Percent'});
+
+disp(' ');
+disp('========== WORK INCREASE COMPARISON ==========');
+disp(ComparisonResults);
+
+writetable(ComparisonResults,'Work_Comparison.csv');
+
+%% 13. PROJECT COMPLETED
+
+disp(' ');
